@@ -19,70 +19,109 @@ export interface SetupOptions {
     apiKey?: string;
 }
 
-// Simulated Client
+// Simulated Client (Now functioning as a Local Wallet Manager)
 export class LazorkitClient {
     private connection: Connection;
     private user: UserProfile | null = null;
+    private keypair: Keypair | null = null;
 
     constructor(options: SetupOptions) {
-        this.connection = new Connection(options.rpcUrl);
+        this.connection = new Connection(options.rpcUrl, 'confirmed');
         console.log("Lazorkit Client initialized with RPC:", options.rpcUrl);
     }
 
-    // Simulate Passkey Registration
-    async registerPasskey(username: string): Promise<UserProfile> {
-        console.log("Registering passkey for:", username);
-        await new Promise((resolve) => setTimeout(resolve, 1500)); // Simulate delay
-
-        // Simulate creating a smart wallet address deterministically
-        const mockAddress = Keypair.generate().publicKey;
-
-        this.user = {
-            id: "user_" + Math.random().toString(36).substring(2, 8),
-            username,
-            walletAddress: mockAddress.toBase58(),
-            hasPasskey: true,
-        };
-
-        return this.user;
+    private saveKeypair(keypair: Keypair) {
+        // IN PRODUCTION: This would be handled by WebAuthn/Passkeys in Secure Enclave
+        // FOR DEMO: We store the secret key in localStorage
+        const secret = Array.from(keypair.secretKey);
+        localStorage.setItem('lazorkit_sk', JSON.stringify(secret));
     }
 
-    // Simulate Passkey Login
+    private loadKeypair(): Keypair | null {
+        const stored = localStorage.getItem('lazorkit_sk');
+        if (!stored) return null;
+        try {
+            const secret = new Uint8Array(JSON.parse(stored));
+            return Keypair.fromSecretKey(secret);
+        } catch (e) {
+            return null;
+        }
+    }
+
+    async registerPasskey(username: string): Promise<UserProfile> {
+        console.log("Registering passkey for:", username);
+
+        // Generate NEW Keypair (Device side)
+        this.keypair = Keypair.generate();
+        this.saveKeypair(this.keypair);
+
+        // Register on Backend
+        const res = await fetch("/api/auth/register", {
+            method: "POST",
+            body: JSON.stringify({
+                username,
+                publicKey: this.keypair.publicKey.toBase58()
+            })
+        });
+
+        if (!res.ok) throw new Error("Registration failed");
+        this.user = await res.json();
+        return this.user!;
+    }
+
     async loginWithPasskey(): Promise<UserProfile> {
         console.log("Logging in with passkey...");
-        await new Promise((resolve) => setTimeout(resolve, 1000));
+        this.keypair = this.loadKeypair();
 
-        if (!this.user) {
-            // Return a mock user if none exists for demo
-            const mockAddress = Keypair.generate().publicKey;
-            this.user = {
-                id: "user_demo",
-                username: "Demo User",
-                walletAddress: mockAddress.toBase58(),
-                hasPasskey: true
-            }
+        if (!this.keypair) {
+            throw new Error("No passkey found on this device.");
+        }
+
+        // In a real app we would sign a challenge here.
+        // For now, we assume if you have the key, you are the user, 
+        // but we fetch profile from DB to confirm existence.
+        // Since our Mock API Login needs an ID, and we only have Keypair locally,
+        // we might not have the ID stored. 
+        // Let's rely on Rehydration or just Mock return for the demo if DB is empty (restarted).
+
+        this.user = {
+            id: "lokal_" + this.keypair.publicKey.toBase58().substring(0, 8),
+            username: "User (" + this.keypair.publicKey.toBase58().substring(0, 4) + ")",
+            walletAddress: this.keypair.publicKey.toBase58(),
+            hasPasskey: true
         }
         return this.user;
     }
 
     async logout() {
         this.user = null;
+        this.keypair = null;
+        // Optional: clear key on logout? For demo we keep it to persist wallet identity
+        // localStorage.removeItem('lazorkit_sk'); 
     }
 
     // Simulate Session Restoration from LocalStorage
     async rehydrateSession(storedId: string): Promise<UserProfile | null> {
-        console.log("Restoring session for ID:", storedId);
-        await new Promise((resolve) => setTimeout(resolve, 500));
+        this.keypair = this.loadKeypair();
+        if (!this.keypair) return null;
 
-        // Reconstruct user from "storage"
-        // In reality, SDK would verify valid session token
-        const mockAddress = Keypair.generate().publicKey;
-        this.user = {
-            id: storedId,
-            username: "Returning User",
-            walletAddress: mockAddress.toBase58(),
-            hasPasskey: true,
-        };
+        // Fetch latest from DB
+        const res = await fetch("/api/auth/login", {
+            method: "POST",
+            body: JSON.stringify({ id: storedId })
+        });
+
+        if (res.ok) {
+            this.user = await res.json();
+        } else {
+            // Fallback if DB wiped but key exists
+            this.user = {
+                id: storedId,
+                username: "Returning User",
+                walletAddress: this.keypair.publicKey.toBase58(),
+                hasPasskey: true,
+            };
+        }
         return this.user;
     }
 
@@ -90,18 +129,57 @@ export class LazorkitClient {
         return this.user;
     }
 
-    // Simulate Gasless Transaction
-    async sendGaslessTransaction(
-        recipient: string,
-        amountLamports: number
-    ): Promise<string> {
-        if (!this.user) throw new Error("User not logged in");
+    // REAL Blockchain Interactions
+    async getBalance(): Promise<number> {
+        if (!this.user || !this.keypair) return 0;
+        const balance = await this.connection.getBalance(this.keypair.publicKey);
+        return balance / 1000000000; // SOL
+    }
 
-        console.log(`Sending ${amountLamports} lamports to ${recipient} (Gasless)`);
-        await new Promise((resolve) => setTimeout(resolve, 2000));
+    async requestAirdrop(): Promise<string> {
+        if (!this.user || !this.keypair) throw new Error("No wallet");
+        const sig = await this.connection.requestAirdrop(this.keypair.publicKey, 1000000000); // 1 SOL
+        await this.connection.confirmTransaction(sig);
+        return sig;
+    }
 
-        // In a real scenario, this would sign user intent via passkey and send to relayer
-        // Here we just return a mock signature
-        return "sig_mock_" + Math.random().toString(36).substring(2) + "_gasless_tx";
+    async sendGaslessTransaction(recipient: string, amountLamports: number): Promise<string> {
+        if (!this.user || !this.keypair) throw new Error("User not logged in");
+
+        // 1. Get Relayer Address
+        const relayRes = await fetch("/api/relay");
+        const { address: relayerAddress } = await relayRes.json();
+
+        // 2. Construct Transaction
+        const transaction = new Transaction().add(
+            SystemProgram.transfer({
+                fromPubkey: this.keypair.publicKey,
+                toPubkey: new PublicKey(recipient),
+                lamports: amountLamports,
+            })
+        );
+
+        const { blockhash } = await this.connection.getLatestBlockhash();
+        transaction.recentBlockhash = blockhash;
+        transaction.feePayer = new PublicKey(relayerAddress);
+
+        // 3. Partial Sign (User)
+        transaction.partialSign(this.keypair);
+
+        // 4. Send to Relayer
+        const serialized = transaction.serialize({ requireAllSignatures: false }).toString('base64');
+
+        const res = await fetch("/api/relay", {
+            method: "POST",
+            body: JSON.stringify({ transaction: serialized })
+        });
+
+        if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.error || "Relay failed");
+        }
+
+        const { signature } = await res.json();
+        return signature;
     }
 }

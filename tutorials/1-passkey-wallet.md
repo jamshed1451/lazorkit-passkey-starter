@@ -1,74 +1,58 @@
-# Tutorial 1: Creating a Passkey-based Wallet
+# Tutorial 1: The Passkey Authentication Flow
 
-In this tutorial, we will walk through how to integrate Passkey authentication using the LazorKit SDK. This replaces traditional seed phrases with secure device biometrics.
+**Goal**: Replace the scary "Connect Wallet" button with a friendly "Sign In" experience that uses device biometrics (FaceID/TouchID).
 
-## 1. Setup the LazorKit Client
+## The Mental Model
 
-First, initialize the SDK client. It is best practice to wrap this in a React Context Provider to make the client accessible throughout your app.
+In a traditional dApp:
+1. User installs Phantom/Backpack.
+2. User manages Seed Phrase.
+3. App connects to Extension.
+
+In a **LazorKit** app:
+1. App asks device to generate a **Passkey** (Keypair).
+2. Private Key is stored in the device's **Secure Enclave** (Keychain).
+3. Public Key is sent to your Backend to create a **User Profile**.
+
+## 1. Implementation Steps
+
+### A. Initialize the Client
+Access the SDK via a React Context to maintain state across your app.
 
 ```tsx
 // src/contexts/LazorkitContext.tsx
-import { LazorkitClient } from "lazor-kit";
-
-const client = new LazorkitClient({
-  rpcUrl: "https://api.devnet.solana.com",
-  // Add your API Key if required
-  apiKey: "YOUR_API_KEY" 
+const sdk = new LazorkitClient({
+    rpcUrl: process.env.NEXT_PUBLIC_RPC_URL
 });
 ```
 
-## 2. Registering a User (Passkey Creation)
-
-When a new user signs up, you call the `registerPasskey` method. This prompts the browser's native passkey dialog (FaceID/TouchID).
+### B. Registration (Sign Up)
+When a user clicks "Create Account":
 
 ```tsx
-const registerUser = async (username: string) => {
-  try {
-    const userProfile = await client.registerPasskey(username);
-    console.log("Wallet created:", userProfile.walletAddress);
-  } catch (error) {
-    console.error("Registration failed:", error);
-  }
+// Inside your Component
+const handleRegister = async () => {
+    // 1. SDK commands device to generate secure keys
+    // 2. SDK sends Public Key to your /api/auth/register endpoint
+    const user = await sdk.registerPasskey("username");
+    console.log("Wallet Created:", user.walletAddress);
 };
 ```
 
-**What happens under the hood?**
-1.  The SDK requests a WebAuthn credential creation.
-2.  The user authenticates with their device.
-3.  A new key pair is generated; the private key stays on the device (secure enclave).
-4.  A Smart Wallet is deployed (or calculated) for this public key.
-
-## 3. Logging In
-
-For returning users, use `loginWithPasskey`.
+### C. Login (Sign In)
+On returning visits, we "rehydrate" the session.
 
 ```tsx
-const login = async () => {
-  try {
-    const userProfile = await client.loginWithPasskey();
-    console.log("Welcome back:", userProfile.username);
-  } catch (error) {
-    console.error("Login failed:", error);
-  }
-};
+// Inside LazorkitContext.tsx (Auto-Login)
+useEffect(() => {
+    const storedId = localStorage.getItem("user_id");
+    if (storedId) {
+        sdk.rehydrateSession(storedId);
+    }
+}, []);
 ```
 
-## 4. Hook It Up to UI
-
-Create a simple button to trigger the flow:
-
-```tsx
-import { useLazorkit } from "@/contexts/LazorkitContext";
-
-export function LoginButton() {
-  const { login, isLoading } = useLazorkit();
-
-  return (
-    <button onClick={login} disabled={isLoading}>
-      {isLoading ? "Verifying..." : "Sign in with Passkey"}
-    </button>
-  );
-}
-```
-
-That's it! You now have a secure, non-custodial wallet system without managing seed phrases.
+## Why this matters?
+*   **Zero Onboarding**: Users don't even know they have a wallet.
+*   **Non-Custodial**: You (the dev) never see their Private Key.
+*   **Cross-Device**: Passkeys can sync via iCloud/Google Password Manager.

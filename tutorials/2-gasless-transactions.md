@@ -1,75 +1,63 @@
 # Tutorial 2: Implementing Gasless Transactions
 
-Gasless transactions allow users to interact with the blockchain without needing to hold SOL for transaction fees. The fees are paid by a "Relayer" (which can be you or a third-party service). LazorKit makes this easy.
+**Goal**: Allow users to interact with the blockchain even if they have **0 SOL**.
 
-## 1. Concept
+## The Mental Model (The Relayer Pattern)
 
-Standard Transaction:
-User (pays gas) -> Blockchain
+A Solana transaction requires a **Fee Payer**. Usually, this is the user. But in a gasless app, the Fee Payer is a backend server (Relayer).
 
-Gasless Transaction:
-User (signs intent) -> Relayer (pays gas + submits) -> Blockchain
+1.  **Construction**: Create a transaction instruction (e.g., Transfer SOL).
+2.  **Assignment**: Set `transaction.feePayer = RELAYER_PUBLIC_KEY`.
+3.  **User Sign**: User signs the transaction (authorizing the transfer).
+4.  **Relay**: Send the *incomplete* transaction to your server.
+5.  **Relayer Sign**: Server checks validity, signs as Fee Payer, and submits to chain.
 
-## 2. Sending a Transaction
+## 1. The Server Side (Relayer)
 
-Using the LazorKit SDK, sending a gasless transaction is similar to a standard one, but you use the `sendGaslessTransaction` method (or similar high-level API provided by the SDK).
+You need a server-side wallet funded with SOL.
 
-```tsx
-// src/components/SendForm.tsx
-import { useLazorkit } from "@/contexts/LazorkitContext";
-import { useState } from "react";
-
-export function SendForm() {
-  const { client, user } = useLazorkit();
-  const [recipient, setRecipient] = useState("");
-  const [amount, setAmount] = useState(1000); // Lamports
-
-  const handleSend = async () => {
-    if (!client) return;
-
-    try {
-      console.log("Sending transaction...");
-      
-      // The SDK handles creating the instruction, asking user for passkey signature,
-      // and forwarding to the relayer.
-      const signature = await client.sendGaslessTransaction(
-        recipient, 
-        amount
-      );
-      
-      console.log("Transaction confirmed:", signature);
-      alert("Transfer successful!");
-    } catch (error) {
-      console.error("Transfer failed:", error);
-    }
-  };
-
-  return (
-    <div>
-      <input 
-        placeholder="Recipient Address" 
-        value={recipient} 
-        onChange={e => setRecipient(e.target.value)} 
-      />
-      <button onClick={handleSend}>Send Gasless</button>
-    </div>
-  );
+```typescript
+// src/app/api/relay/route.ts
+export async function POST(req: Request) {
+    const { transaction } = await req.json();
+    const tx = Transaction.from(Buffer.from(transaction, 'base64'));
+    
+    // Server signs as Fee Payer
+    tx.partialSign(serverKeypair);
+    
+    // Submit
+    const sig = await connection.sendRawTransaction(tx.serialize());
+    return Response.json({ signature: sig });
 }
 ```
 
-## 3. Configuration (Optional)
+## 2. The Client Side
 
-In a production environment, you may need to configure the Relayer URL or API key when initializing the client if you are using a custom relayer.
+The user only signs their part.
 
-```tsx
-const client = new LazorkitClient({
-  rpcUrl: "...",
-  relayerUrl: "https://your-relayer.com/api/relay", // Optional override
-});
+```typescript
+// src/lib/lazor-kit.ts
+async sendGasless(recipient: string, amount: number) {
+    // 1. Get Relayer Address (Who is paying?)
+    const { address } = await fetch("/api/relay").then(r => r.json());
+    
+    // 2. Build Transaction
+    const tx = new Transaction().add(SystemProgram.transfer({...}));
+    tx.feePayer = new PublicKey(address); // <--- IMPORANT
+    
+    // 3. User Signs
+    tx.partialSign(userKeypair);
+    
+    // 4. Send to Server
+    const serialized = tx.serialize({ requireAllSignatures: false });
+    await fetch("/api/relay", {
+        body: JSON.stringify({ transaction: serialized })
+    });
+}
 ```
 
-## 4. Verification
-
-After sending, you can verify the transaction on the Solana Explorer. The "Payer" of the transaction will be the Relayer's address, while the "Signer" of the instruction authorization will be the user's Smart Wallet.
-
-This allows for a seamless "Web2" experience where users just click "Pay" and it works, without worrying about SOL balances.
+## Security Note
+Your Relayer is paying! In production, you **MUST** validate the transaction contents in the API route before signing.
+*   Is the user allowed to do this?
+*   Are they draining your wallet?
+*   Implement rate limiting.
