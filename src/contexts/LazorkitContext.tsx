@@ -19,14 +19,26 @@ export function LazorkitProvider({ children }: { children: ReactNode }) {
     const [user, setUser] = useState<UserProfile | null>(null);
     const [isLoading, setIsLoading] = useState(true);
 
-    // Initialize SDK
+    // Initialize SDK and Check Session
     useEffect(() => {
         const initSDK = async () => {
-            // In a real app, you might check for existing session
             const sdk = new LazorkitClient({
-                rpcUrl: "https://api.devnet.solana.com",
+                rpcUrl: process.env.NEXT_PUBLIC_RPC_URL || "https://api.devnet.solana.com",
             });
             setClient(sdk);
+
+            // Check for persisted session
+            const storedUserId = localStorage.getItem("lazorkit_user_id");
+            if (storedUserId) {
+                try {
+                    const u = await sdk.rehydrateSession(storedUserId);
+                    setUser(u);
+                } catch (e) {
+                    console.error("Failed to restore session", e);
+                    localStorage.removeItem("lazorkit_user_id");
+                }
+            }
+
             setIsLoading(false);
         };
         initSDK();
@@ -38,6 +50,7 @@ export function LazorkitProvider({ children }: { children: ReactNode }) {
         try {
             const u = await client.loginWithPasskey();
             setUser(u);
+            localStorage.setItem("lazorkit_user_id", u.id);
         } catch (e) {
             console.error("Login failed", e);
         } finally {
@@ -62,6 +75,7 @@ export function LazorkitProvider({ children }: { children: ReactNode }) {
         if (!client) return;
         await client.logout();
         setUser(null);
+        localStorage.removeItem("lazorkit_user_id");
     };
 
     return (

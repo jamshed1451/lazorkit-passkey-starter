@@ -137,6 +137,44 @@ export default function Dashboard() {
                         )}
                     </CardContent>
                 </Card>
+
+                {/* Swap Interface (Mock) */}
+                <Card className="glass-panel border-white/5 opacity-80 hover:opacity-100 transition-opacity">
+                    <CardHeader>
+                        <CardTitle className="text-lg">Instant Swap</CardTitle>
+                        <CardDescription>Swap tokens with zero friction.</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-4">
+                        <div className="bg-black/20 p-3 rounded-lg border border-white/5 flex justify-between items-center">
+                            <div>
+                                <p className="text-xs text-muted-foreground">From</p>
+                                <p className="font-bold text-lg">SOL</p>
+                            </div>
+                            <div className="text-right">
+                                <p className="text-xs text-muted-foreground">Balance: 12.5</p>
+                                <p className="font-mono">1.0</p>
+                            </div>
+                        </div>
+                        <div className="flex justify-center -my-2 relative z-10">
+                            <div className="bg-card border border-white/10 rounded-full p-1.5 cursor-pointer hover:bg-white/10 transition-colors">
+                                <Zap className="h-4 w-4 text-muted-foreground" />
+                            </div>
+                        </div>
+                        <div className="bg-black/20 p-3 rounded-lg border border-white/5 flex justify-between items-center">
+                            <div>
+                                <p className="text-xs text-muted-foreground">To</p>
+                                <p className="font-bold text-lg">USDC</p>
+                            </div>
+                            <div className="text-right">
+                                <p className="text-xs text-muted-foreground">~ $145.20</p>
+                                <p className="font-mono text-primary">145.20</p>
+                            </div>
+                        </div>
+                        <Button variant="outline" className="w-full" disabled>
+                            Swap Functionality Coming Soon
+                        </Button>
+                    </CardContent>
+                </Card>
             </div>
 
             {/* Transaction History Mock */}

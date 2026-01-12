@@ -69,6 +69,23 @@ export class LazorkitClient {
         this.user = null;
     }
 
+    // Simulate Session Restoration from LocalStorage
+    async rehydrateSession(storedId: string): Promise<UserProfile | null> {
+        console.log("Restoring session for ID:", storedId);
+        await new Promise((resolve) => setTimeout(resolve, 500));
+
+        // Reconstruct user from "storage"
+        // In reality, SDK would verify valid session token
+        const mockAddress = Keypair.generate().publicKey;
+        this.user = {
+            id: storedId,
+            username: "Returning User",
+            walletAddress: mockAddress.toBase58(),
+            hasPasskey: true,
+        };
+        return this.user;
+    }
+
     getUser() {
         return this.user;
     }
