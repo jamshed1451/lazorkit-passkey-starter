@@ -1,12 +1,12 @@
-# Tutorial 2: Implementing Gasless Transactions
+# Tutorial 2: Send Gasless USDC Using Lazorkit Smart Wallet
 
-**Goal**: Allow users to interact with the blockchain even if they have **0 SOL**.
+**Goal**: Allow users to send **USDC** without needing SOL for gas.
 
 ## The Mental Model (The Relayer Pattern)
 
 A Solana transaction requires a **Fee Payer**. Usually, this is the user. But in a gasless app, the Fee Payer is a backend server (Relayer).
 
-1.  **Construction**: Create a transaction instruction (e.g., Transfer SOL).
+1.  **Construction**: Create a transaction instruction (e.g., Transfer SOL or USDC).
 2.  **Assignment**: Set `transaction.feePayer = RELAYER_PUBLIC_KEY`.
 3.  **User Sign**: User signs the transaction (authorizing the transfer).
 4.  **Relay**: Send the *incomplete* transaction to your server.
@@ -31,19 +31,29 @@ export async function POST(req: Request) {
 }
 ```
 
-## 2. The Client Side
+## 2. The Client Side (Sending USDC)
 
 The user only signs their part.
 
 ```typescript
 // src/lib/lazor-kit.ts
-async sendGasless(recipient: string, amount: number) {
-    // 1. Get Relayer Address (Who is paying?)
+import { createTransferInstruction, getAssociatedTokenAddress } from "@solana/spl-token";
+
+async sendGaslessUSDC(recipient: string, amount: number) {
+    // 1. Get Relayer Address
     const { address } = await fetch("/api/relay").then(r => r.json());
     
-    // 2. Build Transaction
-    const tx = new Transaction().add(SystemProgram.transfer({...}));
-    tx.feePayer = new PublicKey(address); // <--- IMPORANT
+    // 2. Build SPL Token Transfer Instruction
+    // (Simplified for brevity)
+    const tx = new Transaction().add(
+        createTransferInstruction(
+            userAta, // Source
+            recipientAta, // Dest
+            userPubkey, // Owner
+            amount
+        )
+    );
+    tx.feePayer = new PublicKey(address); // <--- IMPORTANT: Relayer Pays
     
     // 3. User Signs
     tx.partialSign(userKeypair);

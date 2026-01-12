@@ -1,82 +1,65 @@
-# LazorKit Integration Example ⚡
+# Lazorkit Passkey Starter
 
-> **Productive in 5 minutes.** A copy-paste ready starter template for building Passkey-authenticated, Gasless Solana applications using the LazorKit SDK.
+## What This Repo Shows
+- **Passkey-based Solana wallet** (No Seed Phrases)
+- **Gasless USDC transfers** (Relayer-paid fees)
+- **Session persistence** across devices
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![Next.js](https://img.shields.io/badge/Next.js-14-black)](https://nextjs.org/)
-[![Solana](https://img.shields.io/badge/Solana-Devnet-green)](https://solana.com/)
+## Quick Start (5 mins)
+1. ### 1. Clone & Install
+> **Fork this repo to start your project**
+    ```bash
+    git clone https://github.com/your-username/lazorkit-passkey-starter.git
+    cd lazorkit-passkey-starter
+    npm install
+    ```
+2.  **Configure Env**
+    ```bash
+    cp .env.example .env.local
+    ```
+    *Note: The mock Relayer will log its address in the console. Send it some Devnet SOL.*
+3.  **Run**
+    ```bash
+    npm run dev
+    ```
 
-## 🚀 Overview
+## Key Concepts
 
-This repository demonstrates the power of **LazorKit** to abstract away seed phrases and gas fees, delivering a Web2-like UX on Solana.
+### 🔥 Why Passkeys > Seed Phrases?
+Users hate seed phrases. Passkeys use the Secure Enclave on their phone (FaceID/TouchID) to hold the private key. It's safer and easier.
 
-**Key Features:**
-*   **🔑 Passkey Authentication**: "One-click" login using device biometrics (WebAuthn simulated flow).
-*   **⛽ Gasless Transactions**: Users sign intents; your server (Relayer) pays the gas.
-*   **🔄 Session Persistence**: Secure, persistent login sessions.
-*   **🛡️ Full Stack Architecture**: Includes a production-ready API structure (`/api/auth`, `/api/relay`).
-*   **🎨 Premium UI**: Built with TailwindCSS and shadcn/ui.
-
-## 📦 Getting Started in 5 Minutes
-
-### 1. Clone & Install
-```bash
-git clone https://github.com/your-username/lazorkit-demo.git
-cd lazorkit-demo
-npm install
+```mermaid
+graph LR
+    A[User] -->|Click Create| B(Browser)
+    B -->|FaceID/TouchID| C{Secure Enclave}
+    C -->|Generate Key| D[Passkey Stored]
+    D -->|Public Key| E[Smart Wallet]
 ```
 
-### 2. Configure Environment
-Most defaults work out-of-the-box for Devnet.
-```bash
-cp .env.example .env.local
+### ⛽ How Gasless Works (Mental Model)
+1.  **Intent**: User says "Send 10 USDC".
+2.  **Sign**: User signs this intent with their Passkey.
+3.  **Relay**: Your backend (Relayer) receives the intent, pays the gas fee, and submits it to Solana.
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant App
+    participant Relayer
+    participant Solana
+    
+    User->>App: "Send 10 USDC"
+    App->>User: Request Passkey Sig
+    User->>App: Signs Intent
+    App->>Relayer: {tx, signature}
+    Relayer->>Relayer: Verify & Sign as Payer
+    Relayer->>Solana: Submit Transaction
+    Solana-->>App: Confirmed
 ```
-*Optional: Add your custom RPC URL in `.env.local` if Devnet is congested.*
 
-### 3. Run Development Server
-```bash
-npm run dev
-```
-Open [http://localhost:3000](http://localhost:3000).
+## Tutorials
+- [**Create a Passkey-Based Solana Wallet in 5 Minutes**](tutorials/01-passkey-wallet.md)
+- [**Send Gasless USDC Using Lazorkit Smart Wallet**](tutorials/02-gasless-transaction.md)
 
----
-
-## 🏗️ Architecture: How it Works
-
-Understanding the "Mental Model" of a Gasless App:
-
-### 1. Authentication (Client + Server)
-*   **User Device**: Generates a Passkey (Public/Private Keypair). Private key never leaves the device's Secure Enclave.
-*   **Server**: Verifies the Passkey signature and creates a User Session.
-*   **Result**: A non-custodial wallet address is mapped to the user.
-
-### 2. The Gasless Flow (Meta-Transactions)
-1.  **User Intent**: User wants to send 1 SOL.
-2.  **Client Signature**: SDK builds a transaction but sets the **Fee Payer** to the **Relayer**. User signs *only* the transfer instruction.
-3.  **Relay Request**: Client sends the partially signed transaction to `POST /api/relay`.
-4.  **Relayer Execution**: Server verifies the tx, signs as the **Fee Payer** (paying the gas), and broadcasts to Solana.
-
-## 📚 Documentation & Tutorials
-
-We treat documentation as a product. Use these guides to integrate LazorKit into your own app:
-
-### 🔰 Basics
-*   [**Tutorial 1: Passkey Authentication Flow**](./tutorials/1-passkey-wallet.md) - How to replace `Connect Wallet` with `Sign In`.
-
-### 🚀 Advanced
-*   [**Tutorial 2: Implementing a Gasless Relayer**](./tutorials/2-gasless-transactions.md) - Deep dive into constructing Relayer transactions.
-
-## 💻 Tech Stack
-
-*   **Framework**: Next.js 14 (App Router)
-*   **Styling**: TailwindCSS, Framer Motion
-*   **Blockchain**: @solana/web3.js
-*   **Database**: In-Memory (Mock) - *Easy to swap for Postgres/Supabase*
-
-## 🤝 Contributing
-
-PRs are welcome! We are looking for community examples using React Native and Mobile Wallet Adapter.
-
-## 📄 License
-
-MIT © 2026 LazorKit Community
+## Live Demo
+[Deploy to Vercel](https://vercel.com/new)

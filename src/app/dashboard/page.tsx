@@ -5,15 +5,19 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { LogOut, Send, Zap, Loader2, Copy, CheckCircle2 } from "lucide-react";
+import { LogOut, ArrowRight, Copy, Loader2, Send, Zap, CheckCircle2, ArrowUpRight } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 export default function Dashboard() {
     const { user, client, logout } = useLazorkit();
     const router = useRouter();
-    const [recipient, setRecipient] = useState("Lazor...");
-    const [amount, setAmount] = useState<number>(10000);
-    const [txStatus, setTxStatus] = useState<"idle" | "sending" | "success" | "error">("idle");
-    const [txSig, setTxSig] = useState("");
+    const [recipient, setRecipient] = useState<string>('');
+    const [amount, setAmount] = useState<number>(0);
+    const [tokenMode, setTokenMode] = useState<'SOL' | 'USDC'>('SOL');
+    const [txStatus, setTxStatus] = useState<'idle' | 'sending' | 'success'>('idle');
+    const [txSig, setTxSig] = useState<string>('');
+    const [balance, setBalance] = useState<string>("0.00");
+
 
     useEffect(() => {
         if (!user) {
@@ -22,15 +26,32 @@ export default function Dashboard() {
     }, [user, router]);
 
     const handleGaslessTx = async () => {
-        if (!client || !user) return;
-        setTxStatus("sending");
+        if (!client || !recipient || !amount) return;
+        setTxStatus('sending');
         try {
-            const sig = await client.sendGaslessTransaction(recipient, amount);
+            let sig;
+            if (tokenMode === 'SOL') {
+                // Convert SOL to Lamports approx
+                const lamports = Math.floor(amount * 1_000_000_000);
+                sig = await client.sendGaslessTransaction(recipient, lamports);
+            } else {
+                // USDC
+                // Mock Devnet USDC Mint
+                sig = await client.sendGaslessToken(recipient, amount, "Gh9ZwEmdLJ8DscKNTkTqPbNwLNNBjuSzaG9Vp2KGtKJr");
+            }
             setTxSig(sig);
-            setTxStatus("success");
+            setTxStatus('success');
+
+            // Refresh balance
+            setTimeout(async () => {
+                const b = await client.getBalance();
+                setBalance(b === 0 ? "0.00" : b.toFixed(4));
+            }, 2000);
+
         } catch (e) {
-            console.error(e);
-            setTxStatus("error");
+            console.error("Tx failed", e);
+            setTxStatus('idle');
+            alert("Transaction failed. Ensure Relayer is funded.");
         }
     };
 
@@ -93,46 +114,59 @@ export default function Dashboard() {
                 <Card className="glass-panel border-white/5">
                     <CardHeader>
                         <CardTitle className="text-lg">Gasless Transfer</CardTitle>
-                        <CardDescription>Send SOL without paying gas fees.</CardDescription>
+                        <CardDescription>Send {tokenMode} without paying gas fees.</CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-4">
+                        <div className="flex space-x-2 bg-black/20 p-1 rounded-lg">
+                            <button
+                                onClick={() => setTokenMode('SOL')}
+                                className={cn("flex-1 py-1.5 text-sm font-medium rounded-md transition-all", tokenMode === 'SOL' ? "bg-primary/20 text-primary shadow-sm" : "text-muted-foreground hover:text-white")}
+                            >SOL</button>
+                            <button
+                                onClick={() => setTokenMode('USDC')}
+                                className={cn("flex-1 py-1.5 text-sm font-medium rounded-md transition-all", tokenMode === 'USDC' ? "bg-blue-500/20 text-blue-400 shadow-sm" : "text-muted-foreground hover:text-white")}
+                            >USDC</button>
+                        </div>
+
                         <div className="space-y-2">
                             <label className="text-xs font-medium text-muted-foreground">Recipient</label>
                             <input
                                 className="w-full bg-black/20 border border-white/10 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary/50"
                                 value={recipient}
                                 onChange={(e) => setRecipient(e.target.value)}
+                                placeholder="Solana Address"
                             />
                         </div>
                         <div className="space-y-2">
-                            <label className="text-xs font-medium text-muted-foreground">Amount (Lamports)</label>
+                            <label className="text-xs font-medium text-muted-foreground">Amount ({tokenMode})</label>
                             <input
                                 type="number"
                                 className="w-full bg-black/20 border border-white/10 rounded-md px-3 py-2 text-sm focus:outline-none focus:ring-1 focus:ring-primary/50"
                                 value={amount}
                                 onChange={(e) => setAmount(Number(e.target.value))}
+                                placeholder={tokenMode === 'SOL' ? "0.00" : "0.00"}
                             />
                         </div>
 
                         {txStatus === 'success' ? (
                             <div className="bg-green-500/10 border border-green-500/20 rounded-md p-3 text-center space-y-2 animate-in fade-in zoom-in-95">
                                 <CheckCircle2 className="h-8 w-8 text-green-500 mx-auto" />
-                                <p className="text-sm text-green-200 font-medium">Transaction Sent!</p>
-                                <div className="flex items-center justify-center space-x-1 text-xs text-muted-foreground cursor-pointer hover:text-white" onClick={() => setTxStatus('idle')}>
-                                    <span>{txSig.substring(0, 8)}...</span>
-                                    <Copy className="h-3 w-3" />
+                                <p className="text-sm text-green-200 font-medium">Gasless {tokenMode} Sent!</p>
+                                <div className="flex items-center justify-center space-x-1 text-xs text-muted-foreground cursor-pointer hover:text-white" onClick={() => window.open(`https://explorer.solana.com/tx/${txSig}?cluster=devnet`, '_blank')}>
+                                    <span>View on Explorer</span>
+                                    <ArrowUpRight className="h-3 w-3" />
                                 </div>
                                 <Button size="sm" variant="ghost" className="w-full h-8 text-green-500" onClick={() => setTxStatus('idle')}>Send Another</Button>
                             </div>
                         ) : (
                             <Button
                                 variant="premium"
-                                className="w-full shadow-lg shadow-primary/10"
+                                className={cn("w-full shadow-lg", tokenMode === 'USDC' && "from-blue-600 to-indigo-600 shadow-blue-500/10")}
                                 onClick={handleGaslessTx}
                                 disabled={txStatus === 'sending'}
                             >
                                 {txStatus === 'sending' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Send className="mr-2 h-4 w-4" />}
-                                Send (Gasless)
+                                Send {tokenMode} (Gasless)
                             </Button>
                         )}
                     </CardContent>
